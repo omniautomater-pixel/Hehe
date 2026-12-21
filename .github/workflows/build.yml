@@ -1,0 +1,79 @@
+name: Build LMC Recorder (1.21.11)
+
+# Repo me koi bhi .zip (mod source) upload/push karo -> ye khud extract karke build karega.
+on:
+  push:
+    paths:
+      - '**.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Newest zip ko extract karo
+        run: |
+          Z=$(git ls-files '*.zip' | while read -r f; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -rn | head -1 | cut -d' ' -f2-)
+          if [ -z "$Z" ]; then echo "Repo me koi .zip nahi mila"; exit 1; fi
+          echo "Zip: $Z"
+          rm -rf _work && mkdir _work
+          unzip -q "$Z" -d _work
+          B=$(find _work -name build.gradle -not -path '*/node_modules/*' | head -1)
+          if [ -z "$B" ]; then echo "Zip ke andar build.gradle nahi mila"; find _work | head -40; exit 1; fi
+          echo "PROJ=$(dirname "$B")" >> "$GITHUB_ENV"
+          echo "ZIPNAME=$(basename "$Z" .zip)" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Latest Fabric API / Loader (1.21.11) khud dhundo
+        working-directory: ${{ env.PROJ }}
+        run: |
+          API=$(curl -fsSL https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml | grep -oP '(?<=<version>)[^<]+\+1\.21\.11(?=</version>)' | tail -1 || true)
+          LDR=$(curl -fsSL https://maven.fabricmc.net/net/fabricmc/fabric-loader/maven-metadata.xml | grep -oP '(?<=<release>)[^<]+' || true)
+          echo "Fabric API: '$API'  Loader: '$LDR'"
+          [ -n "$API" ] && sed -i "s/^fabric_api_version=.*/fabric_api_version=$API/" gradle.properties
+          [ -n "$LDR" ] && sed -i "s/^loader_version=.*/loader_version=$LDR/" gradle.properties
+          cat gradle.properties
+
+      - name: Build
+        working-directory: ${{ env.PROJ }}
+        run: gradle build --no-daemon --stacktrace 2>&1 | tee ../build-log.txt; exit ${PIPESTATUS[0]}
+
+      - name: Build log (error aaye to yahan se dekho)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: _work/build-log.txt
+          if-no-files-found: ignore
+
+      - name: Jar (sources/dev jar chhodke)
+        run: |
+          mkdir -p dist
+          find "$PROJ/build/libs" -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' -exec cp {} dist/ \;
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guirec-mod-1.21.11
+          path: dist/*.jar
+
+      # Phone se download karna aasan: Releases me jar mil jayegi
+      - name: Release banao
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: LMC Recorder 1.21.11 - build ${{ github.run_number }}
+          files: dist/*.jar
