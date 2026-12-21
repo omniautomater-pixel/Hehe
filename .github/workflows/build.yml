@@ -50,14 +50,24 @@ jobs:
 
       - name: Build
         working-directory: ${{ env.PROJ }}
-        run: gradle build --no-daemon --stacktrace 2>&1 | tee ../build-log.txt; exit ${PIPESTATUS[0]}
+        run: gradle build --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build-log.txt"; exit ${PIPESTATUS[0]}
+
+      - name: Errors ka chhota summary
+        if: always()
+        run: |
+          {
+            echo '## Compile errors (unique)'
+            echo '```'
+            grep -E "error:|symbol:|location:" build-log.txt 2>/dev/null | sed -E 's#.*/src/main/java/##' | awk '!seen[$0]++' | head -150
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build log (error aaye to yahan se dekho)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: build-log
-          path: _work/build-log.txt
+          path: build-log.txt
           if-no-files-found: ignore
 
       - name: Verify ke liye jars jama karo
