@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - '**.zip'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
 
 permissions:
@@ -35,7 +36,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.14.3'
+          gradle-version: '9.2.1'
 
       - name: Latest Fabric API / Loader (1.21.11) khud dhundo
         working-directory: ${{ env.PROJ }}
@@ -57,6 +58,22 @@ jobs:
         with:
           name: build-log
           path: _work/build-log.txt
+          if-no-files-found: ignore
+
+      - name: Verify ke liye jars jama karo
+        if: always()
+        run: |
+          mkdir -p vc
+          find ~/.gradle/caches/fabric-loom -name '*.jar' \( -iname '*minecraft*' -o -iname '*mojang*' -o -iname '*merged*' \) -not -name '*sources*' -exec cp {} vc/ \; 2>/dev/null || true
+          find ~/.gradle/caches/modules-2/files-2.1 -name '*.jar' -not -name '*sources*' -not -name '*javadoc*' -exec cp -n {} vc/ \; 2>/dev/null || true
+          cd vc && ls | wc -l && zip -qr ../verify-classpath.zip . || true
+
+      - name: verify-classpath.zip
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-classpath
+          path: verify-classpath.zip
           if-no-files-found: ignore
 
       - name: Jar (sources/dev jar chhodke)
