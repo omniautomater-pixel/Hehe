@@ -62,6 +62,22 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Jar check (refmap / mixin json)
+        if: always()
+        run: |
+          J=$(find "$PROJ/build/libs" -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' 2>/dev/null | head -1)
+          {
+            echo '## Jar check'
+            echo "jar: $J"
+            if [ -n "$J" ]; then
+              echo '```'
+              unzip -l "$J" | grep -i -E 'refmap|mixins.json|fabric.mod.json' || echo 'refmap/mixins.json NOT FOUND'
+              unzip -p "$J" guirec.mixins.json | head -12
+              unzip -p "$J" fabric.mod.json | grep -m1 '"version"'
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build log (error aaye to yahan se dekho)
         if: always()
         uses: actions/upload-artifact@v4
